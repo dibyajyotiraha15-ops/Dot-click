@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Click The Dot — Single File</title>
+    <style>
+        :root {
+            --bg: #081229;
+            --panel: #071021;
+            --accent: #7dd3fc;
+            --muted: #93c5fd
+        }
+
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(180deg, var(--bg), #041024);
+            color: #e6f6ff;
+            font-family: Inter, system-ui, Segoe UI, Roboto, Arial
+        }
+
+        .game {
+            width: 720px;
+            max-width: 94vw;
+            background: linear-gradient(180deg, #07182866, #08203388);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6)
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 18px
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            align-items: center
+        }
+
+        .controls select,
+        .controls button {
+            padding: 8px;
+            border-radius: 8px;
+            border: none;
+            background: #062034;
+            color: var(--muted);
+            cursor: pointer
+        }
+
+        #arena {
+            height: 420px;
+            background: linear-gradient(180deg, #02121b, #062033);
+            border-radius: 10px;
+            margin-top: 12px;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.03)
+        }
+
+        .dot {
+            position: absolute;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #ffffff66, #00c2ff);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5)
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 12px;
+            font-size: 14px;
+            color: var(--muted)
+        }
+
+        .big {
+            font-weight: 700;
+            color: var(--accent)
+        }
+
+        footer {
+            margin-top: 8px;
+            font-size: 12px;
+            color: #9fb9d2;
+            text-align: center
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game">
+        <header>
+            <h1>Click-the-Dot</h1>
+            <div class="controls">
+                <label><select id="difficulty">
+                        <option value="easy">Easy</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="hard">Hard</option>
+                    </select></label>
+                <button id="start">Start</button>
+                <button id="reset">Reset Highscore</button>
+            </div>
+        </header>
+
+        <div id="arena" aria-live="polite"></div>
+
+        <div class="hud">
+            <div>Time: <span id="time" class="big">30</span>s</div>
+            <div>Score: <span id="score" class="big">0</span></div>
+            <div>Best: <span id="best" class="big">0</span></div>
+        </div>
+        <footer>Click the moving dot. Each hit gives 1 point. Try to beat your best!</footer>
+    </div>
+
+    <script>
+        (() => {
+            const arena = document.getElementById('arena');
+            const startBtn = document.getElementById('start');
+            const resetBtn = document.getElementById('reset');
+            const difficultyEl = document.getElementById('difficulty');
+            const timeEl = document.getElementById('time');
+            const scoreEl = document.getElementById('score');
+            const bestEl = document.getElementById('best');
+
+            let gameTimer = null, spawnTimer = null;
+            let score = 0, timeLeft = 30;
+            let best = Number(localStorage.getItem('ctd_best') || 0);
+            bestEl.textContent = best;
+            let running = false;
+
+            function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+            function spawnDot() {
+                const dot = document.createElement('div');
+                dot.className = 'dot';
+                const size = (() => {
+                    const d = difficultyEl.value;
+                    if (d === 'easy') return rand(50, 70);
+                    if (d === 'medium') return rand(40, 54);
+                    return rand(28, 44);
+                })();
+                dot.style.width = dot.style.height = size + 'px';
+
+                // position within arena bounds
+                const area = arena.getBoundingClientRect();
+                const x = rand(6, Math.max(6, area.width - size - 6));
+                const y = rand(6, Math.max(6, area.height - size - 6));
+                dot.style.left = x + 'px';
+                dot.style.top = y + 'px';
+                dot.title = 'Click me!';
+
+                dot.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    score += 1;
+                    scoreEl.textContent = score;
+                    // small visual pop
+                    dot.style.transform = 'scale(0.85)';
+                    setTimeout(() => arena.removeChild(dot), 80);
+                    // immediate respawn (makes it lively)
+                    spawnOnce();
+                });
+
+                arena.appendChild(dot);
+
+                // auto-remove after some time to prevent clutter
+                setTimeout(() => {
+                    if (arena.contains(dot)) {
+                        dot.style.opacity = '0';
+                        setTimeout(() => { try { if (arena.contains(dot)) arena.removeChild(dot); } catch (e) { } }, 300);
+                    }
+                }, 1400);
+            }
+
+            function spawnOnce() {
+                spawnDot();
+            }
+
+            function startGame() {
+                if (running) return;
+                score = 0; timeLeft = 30;
+                running = true;
+                scoreEl.textContent = score;
+                timeEl.textContent = timeLeft;
+                arena.innerHTML = '';
+                // spawn rate depends on difficulty
+                const d = difficultyEl.value;
+                let spawnInterval = 900;
+                if (d === 'medium') spawnInterval = 600;
+                if (d === 'hard') spawnInterval = 420;
+
+                spawnOnce();
+                spawnTimer = setInterval(spawnOnce, spawnInterval);
+
+                gameTimer = setInterval(() => {
+                    timeLeft--;
+                    timeEl.textContent = timeLeft;
+                    if (timeLeft <= 0) {
+                        endGame();
+                    }
+                }, 1000);
+            }
+
+            function endGame() {
+                running = false;
+                clearInterval(gameTimer);
+                clearInterval(spawnTimer);
+                // clear remaining dots
+                arena.innerHTML = '';
+                if (score > best) {
+                    best = score;
+                    localStorage.setItem('ctd_best', best);
+                    bestEl.textContent = best;
+                    alert('New high score! 🎉 ' + best);
+                } else {
+                    alert('Time up! Score: ' + score + '. Best: ' + best);
+                }
+            }
+
+            startBtn.addEventListener('click', startGame);
+            resetBtn.addEventListener('click', () => {
+                localStorage.removeItem('ctd_best');
+                best = 0;
+                bestEl.textContent = best;
+                alert('High score reset.');
+            });
+
+            // If user clicks arena while running — give tiny penalty: move dot away (optional)
+            arena.addEventListener('click', () => {
+                // spawn a quick decoy if running
+                if (!running) return;
+                // small penalty: reduce 1 point but not below 0
+                score = Math.max(0, score - 1);
+                scoreEl.textContent = score;
+                // visual feedback
+                arena.style.filter = 'brightness(.95)';
+                setTimeout(() => arena.style.filter = '', 90);
+            });
+
+            // initialize display
+            scoreEl.textContent = '0';
+            bestEl.textContent = best;
+            timeEl.textContent = '30';
+        })();
+    </script>
+</body>
+
+</html>
